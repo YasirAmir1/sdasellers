@@ -61,9 +61,10 @@ try {
       : getFirestore(adminApp);
 } catch (err) {
   firestoreInitError = err;
+  const initCode = (err as { code?: number | string } | null)?.code ?? 'INIT_ERROR';
+  const initMsg = err instanceof Error ? err.message : String(err);
   console.error(
-    `Firestore initialization failed for project "${FIREBASE_PROJECT_ID}" (${FIREBASE_DATABASE_ID}):`,
-    err instanceof Error ? err.message : String(err)
+    `Firestore initialization failed [code=${String(initCode)}] for project "${FIREBASE_PROJECT_ID}" (${FIREBASE_DATABASE_ID}): ${initMsg}`
   );
 }
 
@@ -1431,7 +1432,7 @@ function describeFirestoreError(err: unknown): {
     (lower.includes('project') && (lower.includes('not found') || lower.includes('invalid') || lower.includes('does not exist')));
 
   if (isProjectOrApiIssue || rawMsg.includes('FAILED_INIT')) {
-    console.warn(`Firestore project/API error for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
+    console.warn(`Firestore project/API error [code=${String(code)}] for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
     return {
       status: 424,
       category: 'project_or_api',
@@ -1442,7 +1443,7 @@ function describeFirestoreError(err: unknown): {
   }
 
   if (code === 7 || rawMsg.includes('PERMISSION_DENIED')) {
-    console.warn(`Firestore IAM permission denied for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
+    console.warn(`Firestore IAM permission denied [code=${String(code)}] for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
     return {
       status: 424,
       category: 'iam_permission',
@@ -1453,7 +1454,7 @@ function describeFirestoreError(err: unknown): {
   }
 
   if (code === 8 || rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('Quota exceeded')) {
-    console.warn(`Firestore quota exceeded for project ${FIREBASE_PROJECT_ID}: ${details}`);
+    console.warn(`Firestore quota exceeded [code=${String(code)}] for project ${FIREBASE_PROJECT_ID}: ${details}`);
     return {
       status: 429,
       category: 'quota_exceeded',
@@ -1464,7 +1465,7 @@ function describeFirestoreError(err: unknown): {
   }
 
   if (code === 5 || rawMsg.includes('NOT_FOUND')) {
-    console.warn(`Firestore database not found for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
+    console.warn(`Firestore database not found [code=${String(code)}] for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
     return {
       status: 424,
       category: 'database_not_found',
@@ -1475,7 +1476,7 @@ function describeFirestoreError(err: unknown): {
   }
 
   if (code === 9 || code === 14 || rawMsg.includes('UNAVAILABLE') || rawMsg.includes('FAILED_PRECONDITION')) {
-    console.warn(`Firestore unavailable/precondition for project ${FIREBASE_PROJECT_ID}: ${details}`);
+    console.warn(`Firestore unavailable/precondition [code=${String(code)}] for project ${FIREBASE_PROJECT_ID}: ${details}`);
     return {
       status: 424,
       category: 'unavailable_or_index',
@@ -1485,7 +1486,7 @@ function describeFirestoreError(err: unknown): {
     };
   }
 
-  console.error('Server route error:', details);
+  console.error(`Server route error [code=${String(code)}]: ${details}`);
   return {
     status: 500,
     category: 'server_error',
@@ -1499,6 +1500,8 @@ function handleRouteError(res: Response, err: unknown): void {
   const info = describeFirestoreError(err);
   res.status(info.status).json({
     error: info.error,
+    code: info.code,
+    details: info.details,
     firestoreError: {
       category: info.category,
       code: info.code,

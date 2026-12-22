@@ -58,6 +58,7 @@ export interface FirestoreDiagnostic {
 
 export class ApiError extends Error {
   public status: number;
+  public code?: string | number;
   public firestoreDiagnostic?: FirestoreDiagnostic;
   public isTimeout: boolean;
   public canRetry: boolean;
@@ -65,10 +66,11 @@ export class ApiError extends Error {
     message: string,
     status: number,
     firestoreDiagnostic?: FirestoreDiagnostic,
-    meta?: { isTimeout?: boolean; canRetry?: boolean }
+    meta?: { isTimeout?: boolean; canRetry?: boolean; code?: string | number }
   ) {
     super(message);
     this.status = status;
+    this.code = meta?.code ?? firestoreDiagnostic?.code;
     this.firestoreDiagnostic = firestoreDiagnostic;
     this.isTimeout = Boolean(meta?.isTimeout);
     this.canRetry = Boolean(meta?.canRetry ?? (status === 0 || status === 408 || status === 429 || status >= 500));
@@ -380,12 +382,47 @@ async function executeFetchWithTimeout<T>(
     }
   }
   if (!res.ok) {
-    const errMsg = typeof data?.error === 'string' ? data.error : 'حدث خطأ أثناء الاتصال بالخادم.';
+    const nestedErr =
+      data?.firestoreError && typeof data.firestoreError === 'object'
+        ? (data.firestoreError as Record<string, unknown>)
+        : null;
+    const rawCode =
+      (nestedErr?.code as string | number | undefined) ??
+      (data?.code as string | number | undefined) ??
+      `HTTP_${res.status}`;
+    const rawDetails =
+      (typeof nestedErr?.details === 'string' && nestedErr.details) ||
+      (typeof data?.details === 'string' && data.details) ||
+      '';
+    let errMsg = typeof data?.error === 'string' ? data.error : '';
+    if (!errMsg) {
+      if (res.status === 404) {
+        errMsg =
+          'الرابط المطلوب غير متاح على الخادم (/api - رمز 404). يرجى فتح رابط التطوير الحي أو إعادة نشر التطبيق وتحديث الصفحة.';
+      } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+        errMsg = `الخادم الخلفي غير متاح مؤقتاً أو قيد إعادة التشغيل (رمز ${res.status}). يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.`;
+      } else if (res.status === 401 || res.status === 403) {
+        errMsg = `تعذّر التحقق من صلاحية الوصول إلى الخادم (رمز ${res.status}). يرجى تحديث الصفحة بالكامل ثم إعادة المحاولة.`;
+      } else {
+        errMsg = `حدث خطأ أثناء الاتصال بالخادم (رمز ${res.status}). يرجى إعادة المحاولة.`;
+      }
+    }
     if (res.status === 401 && token && !path.startsWith('/api/auth/login')) {
       unauthorizedHandler?.(errMsg);
     }
     const diagnostic = classifyFirestoreError(data, res.status);
+    if (!(path.startsWith('/api/auth/login') && res.status === 401)) {
+      console.error('[API Error]', {
+        path,
+        status: res.status,
+        code: rawCode,
+        message: errMsg,
+        ...(rawDetails ? { details: rawDetails } : {}),
+        ...(contentType ? { contentType } : {}),
+      });
+    }
     throw new ApiError(errMsg, res.status, diagnostic, {
+      code: rawCode,
       isTimeout: res.status === 408 || res.status === 504,
       canRetry: res.status === 408 || res.status === 429 || res.status >= 500,
     });

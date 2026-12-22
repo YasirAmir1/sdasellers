@@ -36,9 +36,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const res = await api.getAuthStatus();
       setNeedsAdminSetup(res.needsAdminSetup);
     } catch (err) {
+      const apiErr = err instanceof ApiError ? err : null;
+      console.error('[Auth Status Error]', {
+        code: apiErr?.code ?? (err as { code?: string | number } | null)?.code ?? 'UNKNOWN',
+        status: apiErr?.status ?? 0,
+        message: err instanceof Error ? err.message : String(err),
+        ...(apiErr?.firestoreDiagnostic ? { details: apiErr.firestoreDiagnostic.details } : {}),
+      });
       setNeedsAdminSetup(false);
       setErrorMsg(err instanceof Error ? err.message : 'تعذر الاتصال بقاعدة البيانات.');
-      setDiagnostic(err instanceof ApiError ? err.firestoreDiagnostic ?? null : null);
+      setDiagnostic(apiErr?.firestoreDiagnostic ?? null);
     } finally {
       setCheckingStatus(false);
     }
@@ -57,8 +64,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const res = await api.login({ username: username.trim(), password });
       onAuthenticated(res.token, res.user);
     } catch (err) {
+      const apiErr = err instanceof ApiError ? err : null;
+      if (!apiErr || apiErr.status !== 401) {
+        console.error('[Login Error]', {
+          code: apiErr?.code ?? (err as { code?: string | number } | null)?.code ?? 'UNKNOWN',
+          status: apiErr?.status ?? 0,
+          message: err instanceof Error ? err.message : String(err),
+          ...(apiErr?.firestoreDiagnostic ? { details: apiErr.firestoreDiagnostic.details } : {}),
+        });
+      }
       setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الدخول.');
-      setDiagnostic(err instanceof ApiError ? err.firestoreDiagnostic ?? null : null);
+      setDiagnostic(apiErr?.firestoreDiagnostic ?? null);
     } finally {
       setLoading(false);
     }
@@ -85,8 +101,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       });
       onAuthenticated(res.token, res.user);
     } catch (err) {
+      const apiErr = err instanceof ApiError ? err : null;
+      console.error('[Admin Setup Error]', {
+        code: apiErr?.code ?? (err as { code?: string | number } | null)?.code ?? 'UNKNOWN',
+        status: apiErr?.status ?? 0,
+        message: err instanceof Error ? err.message : String(err),
+        ...(apiErr?.firestoreDiagnostic ? { details: apiErr.firestoreDiagnostic.details } : {}),
+      });
       setErrorMsg(err instanceof Error ? err.message : 'تعذر إنشاء حساب الادمن.');
-      setDiagnostic(err instanceof ApiError ? err.firestoreDiagnostic ?? null : null);
+      setDiagnostic(apiErr?.firestoreDiagnostic ?? null);
     } finally {
       setLoading(false);
     }
@@ -99,9 +122,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="lg:col-span-6 p-5 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
           <div className="space-y-6">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-teal-700 text-white flex items-center justify-center font-display font-extrabold text-lg">
-                K
-              </div>
+              <img
+                src="/assets/aistudio/kallah_branch_1241x930_125762b1.jpg"
+                alt="شعار كالة للمبيعات"
+                className="w-14 h-10 rounded-lg object-cover object-[42%_26%] border border-slate-200 dark:border-slate-700 shadow-sm shrink-0"
+              />
               <div>
                 <span className="font-display font-bold text-xl text-slate-900 dark:text-slate-100 block leading-tight">
                   Kallah-Iraq
@@ -352,7 +377,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="lg:col-span-6 relative h-40 sm:h-52 lg:h-auto lg:min-h-[500px] bg-slate-900 order-first lg:order-last">
           {!imgFailed ? (
             <img
-              src="/assets/aistudio/Kaleh_Distribution_Centre_Exterior_5c6ff8fb.png"
+              src="/assets/aistudio/kallah_branch_1241x930_125762b1.jpg"
               alt="مركز مبيعات ومستودعات Kallah-Iraq"
               onError={() => setImgFailed(true)}
               className="w-full h-full object-cover object-center"

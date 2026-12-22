@@ -356,9 +356,11 @@ function SalesWorkspace() {
       <aside className="no-print hidden lg:flex w-[240px] xl:w-[260px] shrink-0 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex-col justify-between sticky top-0 h-dvh overflow-y-auto">
         <div className="p-5 space-y-6">
           <div className="flex items-center gap-3 px-2">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center font-display font-extrabold text-base shrink-0">
-              K
-            </div>
+            <img
+              src="/assets/aistudio/kallah_branch_1241x930_125762b1.jpg"
+              alt="شعار كالة للمبيعات"
+              className="w-12 h-9 rounded-lg object-cover object-[42%_26%] border border-slate-200 dark:border-slate-700 shadow-sm shrink-0"
+            />
             <div className="min-w-0">
               <div className="font-display font-bold text-base text-slate-900 dark:text-slate-100 truncate">
                 Kallah-Iraq
@@ -450,9 +452,16 @@ function SalesWorkspace() {
           <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full p-5 flex flex-col justify-between gap-6 z-10 overflow-y-auto pb-safe">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
-                <span className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
-                  Kallah-Iraq · المبيعات
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/assets/aistudio/kallah_branch_1241x930_125762b1.jpg"
+                    alt="شعار كالة للمبيعات"
+                    className="w-10 h-8 rounded-lg object-cover object-[42%_26%] border border-slate-200 dark:border-slate-700 shrink-0"
+                  />
+                  <span className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
+                    Kallah-Iraq · المبيعات
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
@@ -519,6 +528,11 @@ function SalesWorkspace() {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
+              <img
+                src="/assets/aistudio/kallah_branch_1241x930_125762b1.jpg"
+                alt="شعار كالة"
+                className="w-9 h-7 rounded-md object-cover object-[42%_26%] border border-slate-200 dark:border-slate-700 shrink-0 sm:hidden"
+              />
               <span className="text-slate-400 hidden sm:inline whitespace-nowrap shrink-0">
                 Kallah-Iraq
               </span>
