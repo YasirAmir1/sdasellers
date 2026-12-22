@@ -1,0 +1,939 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    // Also keeps server-only yasir_tikrit_* collections inaccessible to direct client SDK calls.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ─────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'kallah.tik.23@gmail.com'
+      );
+    }
+
+    function isValidZone(zone) {
+      return zone is string &&
+        zone.size() >= 2 &&
+        zone.size() <= 60 &&
+        !(zone in ['كل المحافظات', 'كل المناطق', 'الكل', 'ALL', 'all']);
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function userProfileExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function currentUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function teamMemberExists(uid) {
+      return exists(/databases/$(database)/documents/teamUsers/$(uid));
+    }
+
+    function currentTeamMember() {
+      return get(/databases/$(database)/documents/teamUsers/$(request.auth.uid)).data;
+    }
+
+    function isAccountActive() {
+      return !teamMemberExists(request.auth.uid) || currentTeamMember().isActive == true;
+    }
+
+    // Authoritative AssignedZone check:
+    // Uses /teamUsers/{uid} when present (must be active), falling back to /users/{uid}.assignedZone.
+    function hasAssignedZone(zone) {
+      return isVerifiedUser() && isValidZone(zone) && isAccountActive() && (
+        teamMemberExists(request.auth.uid)
+          ? currentTeamMember().assignedZone == zone
+          : (userProfileExists(request.auth.uid) && currentUserProfile().assignedZone == zone)
+      );
+    }
+
+    function isZoneMember(zone) {
+      return isVerifiedUser() &&
+        isValidZone(zone) &&
+        teamMemberExists(request.auth.uid) &&
+        currentTeamMember().isActive == true &&
+        currentTeamMember().assignedZone == zone;
+    }
+
+    function isDataEntryForZone(zone) {
+      return isZoneMember(zone) && currentTeamMember().role == 'data_entry';
+    }
+
+    function isSalesManagerForZone(zone) {
+      return isZoneMember(zone) && currentTeamMember().role == 'sales_manager';
+    }
+
+    // ─── Validation Blueprints ─────────────────────────────────────────
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'displayName', 'email', 'assignedZone', 'businessName',
+        'businessPhone', 'businessAddress', 'invoiceFooter',
+        'exchangeRateIqd', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'displayName', 'email', 'assignedZone', 'businessName',
+        'businessPhone', 'businessAddress', 'invoiceFooter',
+        'exchangeRateIqd', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+      data.email is string && data.email.size() <= 150 &&
+      data.assignedZone is string && (data.assignedZone == 'كل المحافظات' || isValidZone(data.assignedZone)) &&
+      data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120 &&
+      data.businessPhone is string && data.businessPhone.size() <= 30 &&
+      data.businessAddress is string && data.businessAddress.size() <= 200 &&
+      data.invoiceFooter is string && data.invoiceFooter.size() <= 250 &&
+      data.exchangeRateIqd is number && data.exchangeRateIqd > 0 && data.exchangeRateIqd <= 100000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'governorate', 'sku', 'name', 'category', 'unit',
+        'costPrice', 'salePrice', 'stock', 'minStock',
+        'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'governorate', 'sku', 'name', 'category', 'unit',
+        'unitsPerCarton', 'pieceWeight', 'retailPiecePrice', 'wholesalePiecePrice', 'imageUrl', 'sortOrder',
+        'costPrice', 'salePrice', 'stock', 'minStock',
+        'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      isValidZone(data.governorate) &&
+      data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+      data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30 &&
+      (!('unitsPerCarton' in data) || (data.unitsPerCarton is number && data.unitsPerCarton >= 1)) &&
+      (!('pieceWeight' in data) || (data.pieceWeight is string && data.pieceWeight.size() <= 40)) &&
+      (!('retailPiecePrice' in data) || (data.retailPiecePrice is number && data.retailPiecePrice >= 0)) &&
+      (!('wholesalePiecePrice' in data) || (data.wholesalePiecePrice is number && data.wholesalePiecePrice >= 0)) &&
+      (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 200000)) &&
+      (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0)) &&
+      data.costPrice is number && data.costPrice >= 0 &&
+      data.salePrice is number && data.salePrice >= 0 &&
+      data.stock is number && data.stock >= 0 &&
+      data.minStock is number && data.minStock >= 0 &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'shopName', 'phone', 'zone',
+        'addressNote', 'creditLimit', 'balance', 'totalPurchases',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'shopName', 'phone', 'zone',
+        'addressNote', 'customerCode', 'location', 'routeDay',
+        'customerType', 'repName', 'repCode', 'repId', 'supervisorId', 'sortOrder',
+        'creditLimit', 'balance', 'totalPurchases',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      isValidZone(data.zone) &&
+      data.addressNote is string && data.addressNote.size() <= 200 &&
+      (!('customerCode' in data) || (data.customerCode is string && data.customerCode.size() <= 40)) &&
+      (!('location' in data) || (data.location is string && data.location.size() <= 300)) &&
+      (!('routeDay' in data) || (data.routeDay is string && data.routeDay.size() <= 40)) &&
+      (!('customerType' in data) || (data.customerType is string && data.customerType.size() <= 30)) &&
+      (!('repName' in data) || (data.repName is string && data.repName.size() <= 80)) &&
+      (!('repCode' in data) || (data.repCode is string && data.repCode.size() <= 40)) &&
+      (!('repId' in data) || (data.repId is string && data.repId.size() <= 128)) &&
+      (!('supervisorId' in data) || (data.supervisorId is string && data.supervisorId.size() <= 128)) &&
+      (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0)) &&
+      data.creditLimit is number && data.creditLimit >= 0 &&
+      data.balance is number && data.balance >= 0 &&
+      data.totalPurchases is number && data.totalPurchases >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'zone',
+        'items', 'subtotal', 'discount', 'totalAmount',
+        'paidAmount', 'remainingAmount', 'paymentMethod', 'status',
+        'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'zone',
+        'items', 'subtotal', 'discount', 'totalAmount',
+        'paidAmount', 'remainingAmount', 'paymentMethod', 'status',
+        'notes', 'createdByUserId', 'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40 &&
+      data.customerId is string && isValidId(data.customerId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      isValidZone(data.zone) &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map &&
+      data.subtotal is number && data.subtotal >= 0 &&
+      data.discount is number && data.discount >= 0 &&
+      data.totalAmount is number && data.totalAmount >= 0 &&
+      data.paidAmount is number && data.paidAmount >= 0 &&
+      data.remainingAmount is number && data.remainingAmount >= 0 &&
+      data.paymentMethod is string && data.paymentMethod in ['cash', 'credit', 'partial'] &&
+      data.status is string && data.status in ['paid', 'partial', 'credit', 'cancelled'] &&
+      data.notes is string && data.notes.size() <= 300 &&
+      (!('createdByUserId' in data) || (data.createdByUserId is string && isValidId(data.createdByUserId))) &&
+      (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 80)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'zone', 'receiptNumber', 'customerId', 'customerName',
+        'invoiceId', 'amount', 'method', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'zone', 'receiptNumber', 'customerId', 'customerName',
+        'invoiceId', 'amount', 'method', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      isValidZone(data.zone) &&
+      data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 40 &&
+      data.customerId is string && isValidId(data.customerId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      data.invoiceId is string && data.invoiceId.size() <= 128 &&
+      data.amount is number && data.amount > 0 &&
+      data.method is string && data.method in ['نقدي', 'زين كاش', 'ماستر كارد', 'تحويل مصرفي'] &&
+      data.notes is string && data.notes.size() <= 250 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTeamUser(data, memberId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'role', 'assignedZone',
+        'supervisorId', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'role', 'assignedZone',
+        'supervisorId', 'repCode', 'phone', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && isValidId(data.uid) && data.uid == memberId &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+      data.role is string && data.role in ['admin', 'sales_manager', 'supervisor', 'data_entry', 'rep'] &&
+      data.assignedZone is string && (data.assignedZone == 'كل المحافظات' || isValidZone(data.assignedZone)) &&
+      data.supervisorId is string && data.supervisorId.size() <= 128 &&
+      (!('repCode' in data) || (data.repCode is string && data.repCode.size() <= 40)) &&
+      (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyTarget(data) {
+      return data.keys().hasAll([
+        'governorate', 'year', 'month', 'repId', 'repName',
+        'supervisorId', 'salesManagerId', 'category', 'monthlyTarget',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'governorate', 'year', 'month', 'repId', 'repName',
+        'supervisorId', 'salesManagerId', 'category', 'monthlyTarget',
+        'importedMonthlySales', 'salesImportedAt',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidZone(data.governorate) &&
+      data.year is number && data.year >= 2020 && data.year <= 2100 &&
+      data.month is number && data.month >= 1 && data.month <= 12 &&
+      data.repId is string && isValidId(data.repId) &&
+      data.repName is string && data.repName.size() >= 1 && data.repName.size() <= 80 &&
+      data.supervisorId is string && data.supervisorId.size() <= 128 &&
+      data.salesManagerId is string && data.salesManagerId.size() <= 128 &&
+      data.category is string && data.category in [
+        'قشطة', 'جبن بيتزا', 'جبن 1', 'جبن ويلي', 'لبن', 'حليب بطل',
+        'حليب باكيت', 'عصير', 'دوغ', 'دانيت', 'حلويات', 'صوصج',
+        'بيتزا جاهز وبركر ومقرمش', 'صلصات', 'منتجات بروتين',
+        'خضراوات مجمدة و فنكر', 'منتج جديد'
+      ] &&
+      data.monthlyTarget is number && data.monthlyTarget >= 0 &&
+      (!('importedMonthlySales' in data) || (data.importedMonthlySales is number && data.importedMonthlySales >= 0)) &&
+      (!('salesImportedAt' in data) || (data.salesImportedAt is string && data.salesImportedAt.size() <= 40)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidRepBonus(data) {
+      return data.keys().hasAll([
+        'governorate', 'year', 'month', 'repId', 'repName', 'supervisorId',
+        'incentiveAmount', 'monetaryTarget', 'monetarySales',
+        'requiredShops', 'soldShops', 'confirmProductName',
+        'confirmCustomersTarget', 'confirmCustomersSold', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'governorate', 'year', 'month', 'repId', 'repName', 'supervisorId',
+        'incentiveAmount', 'monetaryTarget', 'monetarySales',
+        'requiredShops', 'soldShops', 'confirmProductName',
+        'confirmCustomersTarget', 'confirmCustomersSold', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidZone(data.governorate) &&
+      data.year is number && data.year >= 2020 && data.year <= 2100 &&
+      data.month is number && data.month >= 1 && data.month <= 12 &&
+      data.repId is string && isValidId(data.repId) &&
+      data.repName is string && data.repName.size() >= 1 && data.repName.size() <= 80 &&
+      data.supervisorId is string && data.supervisorId.size() <= 128 &&
+      data.incentiveAmount is number && data.incentiveAmount >= 0 &&
+      data.monetaryTarget is number && data.monetaryTarget >= 0 &&
+      data.monetarySales is number && data.monetarySales >= 0 &&
+      data.requiredShops is number && data.requiredShops >= 0 &&
+      data.soldShops is number && data.soldShops >= 0 &&
+      data.confirmProductName is string && data.confirmProductName.size() <= 120 &&
+      data.confirmCustomersTarget is number && data.confirmCustomersTarget >= 0 &&
+      data.confirmCustomersSold is number && data.confirmCustomersSold >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidWorkingDays(data) {
+      return data.keys().hasAll([
+        'governorate', 'year', 'month', 'workingDays', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'governorate', 'year', 'month', 'workingDays', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidZone(data.governorate) &&
+      data.year is number && data.year >= 2020 && data.year <= 2100 &&
+      data.month is number && data.month >= 1 && data.month <= 12 &&
+      data.workingDays is number && data.workingDays >= 1 && data.workingDays <= 31 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPromoOffer(data) {
+      return data.keys().hasAll([
+        'title', 'conditionText', 'giftText', 'governorate', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'conditionText', 'giftText', 'governorate', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+      data.conditionText is string && data.conditionText.size() >= 1 && data.conditionText.size() <= 120 &&
+      data.giftText is string && data.giftText.size() >= 1 && data.giftText.size() <= 120 &&
+      data.governorate is string && (data.governorate == 'الكل' || isValidZone(data.governorate)) &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDebt(data) {
+      return data.keys().hasAll([
+        'governorate', 'repId', 'repName', 'supervisorId', 'customerName',
+        'amount', 'originalAmount', 'paidAmount', 'invoiceDate', 'dueDate',
+        'status', 'source', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'governorate', 'repId', 'repName', 'repCode', 'supervisorId', 'customerId',
+        'customerCode', 'customerName', 'customerPhone', 'amount', 'originalAmount',
+        'paidAmount', 'invoiceDate', 'dueDate', 'status', 'notes', 'source',
+        'invoiceId', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidZone(data.governorate) &&
+      data.repId is string && data.repId.size() <= 128 &&
+      data.repName is string && data.repName.size() <= 80 &&
+      (!('repCode' in data) || (data.repCode is string && data.repCode.size() <= 40)) &&
+      data.supervisorId is string && data.supervisorId.size() <= 128 &&
+      (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+      (!('customerCode' in data) || (data.customerCode is string && data.customerCode.size() <= 40)) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 30)) &&
+      data.amount is number && data.amount >= 0 &&
+      data.originalAmount is number && data.originalAmount >= 0 &&
+      data.paidAmount is number && data.paidAmount >= 0 &&
+      data.invoiceDate is string && data.invoiceDate.size() <= 20 && data.invoiceDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.dueDate is string && data.dueDate.size() <= 20 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.status is string && data.status in ['open', 'partial', 'paid'] &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+      data.source is string && data.source in ['excel', 'invoice', 'manual'] &&
+      (!('invoiceId' in data) || (data.invoiceId is string && data.invoiceId.size() <= 128)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidGovernorate(data, govId) {
+      return data.keys().hasAll([
+        'id', 'name', 'label', 'branchName', 'phone', 'address',
+        'invoiceFooter', 'defaultWorkingDays', 'isDefault', 'isActive',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'label', 'branchName', 'phone', 'address',
+        'invoiceFooter', 'defaultWorkingDays', 'isDefault', 'isActive',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && isValidId(data.id) && data.id == govId &&
+      isValidZone(data.name) &&
+      data.label is string && data.label.size() >= 2 && data.label.size() <= 80 &&
+      data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.address is string && data.address.size() <= 200 &&
+      data.invoiceFooter is string && data.invoiceFooter.size() <= 250 &&
+      data.defaultWorkingDays is number && data.defaultWorkingDays >= 1 && data.defaultWorkingDays <= 31 &&
+      data.isDefault is bool &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ─── Admin Collection (Read-Only from Client) ──────────────────────
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // ─── Dynamic Governorates / Branches Config ────────────────────────
+    match /governorates/{govId} {
+      allow get: if isVerifiedUser() && isValidId(govId) && (
+        isAdmin() ||
+        existing().isActive == true
+      );
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(govId) &&
+        isValidGovernorate(incoming(), govId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(govId) &&
+        isValidGovernorate(incoming(), govId) &&
+        incoming().id == existing().id &&
+        incoming().name == existing().name &&
+        incoming().isDefault == existing().isDefault &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'branchName', 'phone', 'address', 'invoiceFooter',
+          'defaultWorkingDays', 'isActive', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ─── Hierarchical Team Users (Strict RBAC & AssignedZone Isolation) ─
+    match /teamUsers/{memberId} {
+      allow get: if isVerifiedUser() && isValidId(memberId) && (
+        isAdmin() ||
+        request.auth.uid == memberId ||
+        isSalesManagerForZone(existing().assignedZone)
+      );
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(memberId) &&
+        isValidTeamUser(incoming(), memberId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().role in ['supervisor', 'rep'] &&
+            isSalesManagerForZone(incoming().assignedZone)
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(memberId) &&
+        isValidTeamUser(incoming(), memberId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isSalesManagerForZone(existing().assignedZone) &&
+            existing().role in ['supervisor', 'rep'] &&
+            incoming().role in ['supervisor', 'rep'] &&
+            incoming().assignedZone == existing().assignedZone &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'supervisorId', 'repCode', 'phone', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(memberId) && isAdmin();
+    }
+
+    // ─── Monthly Targets (Strict AssignedZone & Role Hierarchy) ────────
+    match /targets/{targetId} {
+      allow get: if isVerifiedUser() && isValidId(targetId) && (
+        isAdmin() ||
+        (
+          hasAssignedZone(existing().governorate) && (
+            existing().repId == request.auth.uid ||
+            existing().supervisorId == request.auth.uid ||
+            existing().salesManagerId == request.auth.uid ||
+            isSalesManagerForZone(existing().governorate) ||
+            isDataEntryForZone(existing().governorate)
+          )
+        )
+      );
+
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(targetId) &&
+        isValidMonthlyTarget(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        teamMemberExists(incoming().repId) &&
+        get(/databases/$(database)/documents/teamUsers/$(incoming().repId)).data.assignedZone == incoming().governorate;
+
+      allow update: if isAdmin() &&
+        isValidId(targetId) &&
+        isValidMonthlyTarget(incoming()) &&
+        incoming().governorate == existing().governorate &&
+        incoming().year == existing().year &&
+        incoming().month == existing().month &&
+        incoming().repId == existing().repId &&
+        incoming().category == existing().category &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'repName', 'supervisorId', 'salesManagerId', 'monthlyTarget', 'importedMonthlySales', 'salesImportedAt', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(targetId);
+    }
+
+    // ─── Rep Incentives & Cumulative Additional Targets (AssignedZone Read, Admin Write) ─
+    match /repBonuses/{bonusId} {
+      allow get: if isVerifiedUser() && isValidId(bonusId) && (
+        isAdmin() ||
+        (
+          hasAssignedZone(existing().governorate) && (
+            existing().repId == request.auth.uid ||
+            existing().supervisorId == request.auth.uid ||
+            isSalesManagerForZone(existing().governorate) ||
+            isDataEntryForZone(existing().governorate)
+          )
+        )
+      );
+
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(bonusId) &&
+        isValidRepBonus(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        teamMemberExists(incoming().repId) &&
+        get(/databases/$(database)/documents/teamUsers/$(incoming().repId)).data.assignedZone == incoming().governorate;
+
+      allow update: if isAdmin() &&
+        isValidId(bonusId) &&
+        isValidRepBonus(incoming()) &&
+        incoming().governorate == existing().governorate &&
+        incoming().year == existing().year &&
+        incoming().month == existing().month &&
+        incoming().repId == existing().repId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'repName', 'supervisorId', 'incentiveAmount', 'monetaryTarget', 'monetarySales',
+          'requiredShops', 'soldShops', 'confirmProductName', 'confirmCustomersTarget',
+          'confirmCustomersSold', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(bonusId);
+    }
+
+    // ─── Approved Working Days per Governorate & Month ─────────────────
+    match /workingDays/{workingDaysId} {
+      allow get: if isVerifiedUser() && isValidId(workingDaysId) && (
+        isAdmin() ||
+        hasAssignedZone(existing().governorate)
+      );
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(workingDaysId) &&
+        isValidWorkingDays(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isDataEntryForZone(incoming().governorate));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(workingDaysId) &&
+        isValidWorkingDays(incoming()) &&
+        incoming().governorate == existing().governorate &&
+        incoming().year == existing().year &&
+        incoming().month == existing().month &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['workingDays', 'updatedAt']) &&
+        (isAdmin() || isDataEntryForZone(existing().governorate));
+
+      allow delete: if isAdmin() && isValidId(workingDaysId);
+    }
+
+    // ─── Promotional Gift Offers (Admin Write, AssignedZone Read) ───────
+    match /promos/{promoId} {
+      allow get: if isVerifiedUser() && isValidId(promoId) && (
+        isAdmin() ||
+        existing().governorate == 'الكل' ||
+        hasAssignedZone(existing().governorate)
+      );
+
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(promoId) &&
+        isValidPromoOffer(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(promoId) &&
+        isValidPromoOffer(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'conditionText', 'giftText', 'governorate', 'isActive', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(promoId);
+    }
+
+    // ─── Receivable Debts (AssignedZone + Hierarchy Read, Admin Settle) ──
+    match /debts/{debtId} {
+      allow get: if isVerifiedUser() && isValidId(debtId) && (
+        isAdmin() ||
+        (
+          hasAssignedZone(existing().governorate) && (
+            isSalesManagerForZone(existing().governorate) ||
+            isDataEntryForZone(existing().governorate) ||
+            existing().supervisorId == request.auth.uid ||
+            existing().repId == request.auth.uid
+          )
+        )
+      );
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(debtId) &&
+        isValidDebt(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().repId == '' ||
+          (
+            teamMemberExists(incoming().repId) &&
+            get(/databases/$(database)/documents/teamUsers/$(incoming().repId)).data.assignedZone == incoming().governorate
+          )
+        ) &&
+        (
+          isAdmin() ||
+          isSalesManagerForZone(incoming().governorate) ||
+          isDataEntryForZone(incoming().governorate)
+        );
+
+      // Only verified Admin can settle, edit, or delete debt records.
+      allow update: if isAdmin() &&
+        isValidId(debtId) &&
+        isValidDebt(incoming()) &&
+        existing().status != 'paid' &&
+        incoming().governorate == existing().governorate &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'amount', 'paidAmount', 'dueDate', 'customerPhone', 'notes', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(debtId);
+    }
+
+    // ─── User Workspace & Business Collections (Strict AssignedZone) ───
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isValidZone(incoming().assignedZone) &&
+            (
+              !teamMemberExists(userId) ||
+              get(/databases/$(database)/documents/teamUsers/$(userId)).data.assignedZone == incoming().assignedZone
+            )
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().assignedZone == existing().assignedZone &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'businessName', 'businessPhone',
+              'businessAddress', 'invoiceFooter', 'exchangeRateIqd', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      // Products / Warehouse Inventory Subcollection (Strict AssignedZone)
+      match /products/{productId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(productId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().governorate))
+        );
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && hasAssignedZone(incoming().governorate))
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().governorate == existing().governorate &&
+              hasAssignedZone(existing().governorate) &&
+              (
+                // Action 1: Stock Adjustment (POS sale, cancellation restore, or quick stock update)
+                incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']) ||
+                // Action 2: Full Product Details Edit (within user's AssignedZone)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'sku', 'name', 'category', 'unit',
+                  'unitsPerCarton', 'pieceWeight', 'retailPiecePrice', 'wholesalePiecePrice', 'imageUrl', 'sortOrder',
+                  'costPrice', 'salePrice', 'stock', 'minStock', 'isActive', 'updatedAt'
+                ]) ||
+                // Action 3: Product Image Update
+                incoming().diff(existing()).affectedKeys().hasOnly(['imageUrl', 'updatedAt'])
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().governorate))
+        );
+      }
+
+      // Customers Subcollection (Strict AssignedZone)
+      match /customers/{customerId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(customerId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().zone))
+        );
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && hasAssignedZone(incoming().zone))
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().zone == existing().zone &&
+              hasAssignedZone(existing().zone) &&
+              (
+                // Action 1: Balance / Purchase Ledger Sync (on invoice or cancellation)
+                incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'totalPurchases', 'updatedAt']) ||
+                // Action 2: Debt Collection Balance Reduction
+                incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt']) ||
+                // Action 3: Edit Customer Profile Details (within user's AssignedZone)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'shopName', 'phone', 'addressNote', 'creditLimit', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(customerId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().zone))
+        );
+      }
+
+      // Invoices Subcollection (Strict AssignedZone)
+      match /invoices/{invoiceId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(invoiceId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().zone))
+        );
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) &&
+          (
+            incoming().customerId == 'walk_in' ||
+            (
+              exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId)) &&
+              get(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId)).data.zone == incoming().zone
+            )
+          ) &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              hasAssignedZone(incoming().zone) &&
+              (!('createdByUserId' in incoming()) || incoming().createdByUserId == request.auth.uid)
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'cancelled' || isAdmin()) &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().zone == existing().zone &&
+              hasAssignedZone(existing().zone) &&
+              (
+                // Action 1: Record Payment against Invoice
+                (
+                  existing().status in ['credit', 'partial'] &&
+                  incoming().status in ['partial', 'paid'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'updatedAt'])
+                ) ||
+                // Action 2: Cancel Invoice
+                (
+                  existing().status != 'cancelled' &&
+                  incoming().status == 'cancelled' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'remainingAmount', 'updatedAt'])
+                )
+              )
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Payments / Cash Receipts Subcollection (Strict AssignedZone)
+      match /payments/{paymentId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(paymentId) && (
+          isAdmin() ||
+          (isOwner(userId) && hasAssignedZone(existing().zone))
+        );
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(paymentId) &&
+          isValidPayment(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) &&
+          (
+            incoming().customerId == 'walk_in' ||
+            (
+              exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId)) &&
+              get(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId)).data.zone == incoming().zone
+            )
+          ) &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && hasAssignedZone(incoming().zone))
+          );
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

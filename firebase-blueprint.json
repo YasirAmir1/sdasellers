@@ -1,0 +1,975 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Business owner or sales representative workspace profile and settings for Kallah-Iraq.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "assignedZone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Registered governorate (AssignedZone) or 'كل المحافظات' scoping all data access for the user."
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "businessPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "businessAddress": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "invoiceFooter": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "exchangeRateIqd": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "assignedZone",
+        "businessName",
+        "businessPhone",
+        "businessAddress",
+        "invoiceFooter",
+        "exchangeRateIqd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Wholesale or retail inventory item managed in a branch governorate warehouse.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Branch governorate owning this warehouse stock item."
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "unitsPerCarton": {
+          "type": "number"
+        },
+        "pieceWeight": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "retailPiecePrice": {
+          "type": "number"
+        },
+        "wholesalePiecePrice": {
+          "type": "number"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "costPrice": {
+          "type": "number"
+        },
+        "salePrice": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "minStock": {
+          "type": "number"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "governorate",
+        "sku",
+        "name",
+        "category",
+        "unit",
+        "costPrice",
+        "salePrice",
+        "stock",
+        "minStock",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Shop, supermarket, or merchant client scoped by branch governorate with credit tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "addressNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "customerCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "routeDay": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "customerType": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "repName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "repCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "repId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "supervisorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "creditLimit": {
+          "type": "number"
+        },
+        "balance": {
+          "type": "number"
+        },
+        "totalPurchases": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "shopName",
+        "phone",
+        "zone",
+        "addressNote",
+        "creditLimit",
+        "balance",
+        "totalPurchases",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Sales invoice issued via POS or field distribution scoped by branch governorate.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "customerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "items": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "remainingAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "credit", "partial"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "partial", "credit", "cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdByUserId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Beneficiary sales rep or supervisor user ID credited for the invoice."
+        },
+        "createdByName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of the beneficiary sales rep or creator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "invoiceNumber",
+        "customerId",
+        "customerName",
+        "zone",
+        "items",
+        "subtotal",
+        "discount",
+        "totalAmount",
+        "paidAmount",
+        "remainingAmount",
+        "paymentMethod",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Cash receipt or credit collection recorded from a customer within their governorate.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "receiptNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "customerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "amount": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["نقدي", "زين كاش", "ماستر كارد", "تحويل مصرفي"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "zone",
+        "receiptNumber",
+        "customerId",
+        "customerName",
+        "invoiceId",
+        "amount",
+        "method",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeamUser": {
+      "title": "TeamUser",
+      "description": "Role, AssignedZone, and supervisor hierarchy binding for Kallah-Iraq users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "sales_manager", "supervisor", "data_entry", "rep"]
+        },
+        "assignedZone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "supervisorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "repCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "assignedZone",
+        "supervisorId",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlyTarget": {
+      "title": "MonthlyTarget",
+      "description": "Monthly category target assigned by Admin to a sales rep in a governorate.",
+      "type": "object",
+      "properties": {
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "year": {
+          "type": "number"
+        },
+        "month": {
+          "type": "number"
+        },
+        "repId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "repName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "supervisorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "salesManagerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "قشطة",
+            "جبن بيتزا",
+            "جبن 1",
+            "جبن ويلي",
+            "لبن",
+            "حليب بطل",
+            "حليب باكيت",
+            "عصير",
+            "دوغ",
+            "دانيت",
+            "حلويات",
+            "صوصج",
+            "بيتزا جاهز وبركر ومقرمش",
+            "صلصات",
+            "منتجات بروتين",
+            "خضراوات مجمدة و فنكر",
+            "منتج جديد"
+          ]
+        },
+        "monthlyTarget": {
+          "type": "number"
+        },
+        "importedMonthlySales": {
+          "type": "number"
+        },
+        "salesImportedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "governorate",
+        "year",
+        "month",
+        "repId",
+        "repName",
+        "supervisorId",
+        "salesManagerId",
+        "category",
+        "monthlyTarget",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkingDays": {
+      "title": "WorkingDays",
+      "description": "Approved monthly working days per governorate entered by Data Entry or Admin.",
+      "type": "object",
+      "properties": {
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "year": {
+          "type": "number"
+        },
+        "month": {
+          "type": "number"
+        },
+        "workingDays": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "governorate",
+        "year",
+        "month",
+        "workingDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PromoOffer": {
+      "title": "PromoOffer",
+      "description": "Promotional gift offer banner entry managed by Admin and scoped optionally by governorate.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "conditionText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "giftText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "conditionText",
+        "giftText",
+        "governorate",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Debt": {
+      "title": "Debt",
+      "description": "Receivable customer debt record scoped strictly by branch governorate and rep/supervisor hierarchy; settled or edited exclusively by Admin.",
+      "type": "object",
+      "properties": {
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "repId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "repName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "repCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "supervisorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "customerCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "amount": {
+          "type": "number"
+        },
+        "originalAmount": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "invoiceDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 20
+        },
+        "dueDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "partial", "paid"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "source": {
+          "type": "string",
+          "enum": ["excel", "invoice", "manual"]
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "governorate",
+        "repId",
+        "repName",
+        "supervisorId",
+        "customerName",
+        "amount",
+        "originalAmount",
+        "paidAmount",
+        "invoiceDate",
+        "dueDate",
+        "status",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RepPerformanceBonus": {
+      "title": "RepPerformanceBonus",
+      "description": "Monthly rep incentives and cumulative additional targets (monetary target/sales, shop coverage, confirm product customers) uploaded by Admin via Excel.",
+      "type": "object",
+      "properties": {
+        "governorate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "year": {
+          "type": "number"
+        },
+        "month": {
+          "type": "number"
+        },
+        "repId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "repName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "supervisorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "incentiveAmount": {
+          "type": "number"
+        },
+        "monetaryTarget": {
+          "type": "number"
+        },
+        "monetarySales": {
+          "type": "number"
+        },
+        "requiredShops": {
+          "type": "number"
+        },
+        "soldShops": {
+          "type": "number"
+        },
+        "confirmProductName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "confirmCustomersTarget": {
+          "type": "number"
+        },
+        "confirmCustomersSold": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "governorate",
+        "year",
+        "month",
+        "repId",
+        "repName",
+        "supervisorId",
+        "incentiveAmount",
+        "monetaryTarget",
+        "monetarySales",
+        "requiredShops",
+        "soldShops",
+        "confirmProductName",
+        "confirmCustomersTarget",
+        "confirmCustomersSold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Governorate": {
+      "title": "Governorate",
+      "description": "Dynamic governorate/branch configuration (default and admin-added branches) with branch contact, footer, and default working days.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "invoiceFooter": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "defaultWorkingDays": {
+          "type": "number"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "label",
+        "branchName",
+        "phone",
+        "address",
+        "invoiceFooter",
+        "defaultWorkingDays",
+        "isDefault",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner profile, AssignedZone binding, and business configuration."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory catalog items owned by the user and bound to their AssignedZone."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Branch customers and credit balances scoped to the user's AssignedZone."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Sales invoices created by the user within their AssignedZone."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Cash receipts and debt collection payments within the user's AssignedZone."
+    },
+    "/teamUsers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamUser" },
+      "description": "Role, AssignedZone, and supervisor binding for hierarchical target and governorate isolation."
+    },
+    "/targets/{targetId}": {
+      "schema": { "$ref": "#/entities/MonthlyTarget" },
+      "description": "Monthly sales targets per rep and per category scoped by governorate, year, and month."
+    },
+    "/repBonuses/{bonusId}": {
+      "schema": { "$ref": "#/entities/RepPerformanceBonus" },
+      "description": "Rep incentives and cumulative additional monthly targets/sales scoped by governorate, hierarchy, year, and month."
+    },
+    "/workingDays/{workingDaysId}": {
+      "schema": { "$ref": "#/entities/WorkingDays" },
+      "description": "Approved working days per governorate, year, and month for daily target calculation."
+    },
+    "/promos/{promoId}": {
+      "schema": { "$ref": "#/entities/PromoOffer" },
+      "description": "Promotional gift offers managed by Admin and scoped by governorate."
+    },
+    "/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/Debt" },
+      "description": "Customer receivable debts scoped strictly by governorate and hierarchy; settlement/edits restricted to Admin."
+    },
+    "/governorates/{govId}": {
+      "schema": { "$ref": "#/entities/Governorate" },
+      "description": "Dynamic governorate/branch configurations (default and admin-created governorates)."
+    }
+  }
+}

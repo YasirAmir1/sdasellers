@@ -1,0 +1,8 @@
+{
+  "name": "YASIR - Sales SDA",
+  "description": "نظام إدارة المبيعات ونقاط البيع وتوزيع البضائع ومتابعة العملاء والذمم المالية في SDA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
