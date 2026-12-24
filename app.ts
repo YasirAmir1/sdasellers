@@ -27,10 +27,7 @@ const rawEnvProjectId = (
   process.env.FIREBASE_PROJECT_ID ||
   ''
 ).trim();
-const DEFAULT_FIREBASE_PROJECT_ID =
-  rawEnvProjectId && rawEnvProjectId !== 'gen-lang-client-0763595243'
-    ? rawEnvProjectId
-    : 'sda-team';
+const DEFAULT_FIREBASE_PROJECT_ID = rawEnvProjectId || 'sdasellers-be46f';
 let FIREBASE_PROJECT_ID = DEFAULT_FIREBASE_PROJECT_ID;
 
 const rawEnvDatabaseId = (
@@ -61,7 +58,7 @@ function resolveFirebaseAppOptions(): { projectId: string; credential?: ReturnTy
       parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
     }
     const resolvedProjectId =
-      (rawEnvProjectId && rawEnvProjectId !== 'gen-lang-client-0763595243' ? rawEnvProjectId : '') ||
+      rawEnvProjectId ||
       (typeof parsed.project_id === 'string' ? parsed.project_id.trim() : '') ||
       DEFAULT_FIREBASE_PROJECT_ID;
     return {
@@ -1468,6 +1465,17 @@ function describeFirestoreError(err: unknown): {
   const lower = rawMsg.toLowerCase();
   const details = sanitizeGrpcDetails(rawMsg);
 
+  if (lower.includes('could not load the default credentials') || lower.includes('unable to detect a project id')) {
+    console.warn(`Firestore credentials missing [code=${String(code)}] for project ${FIREBASE_PROJECT_ID} (${FIREBASE_DATABASE_ID}): ${details}`);
+    return {
+      status: 424,
+      category: 'project_or_api',
+      code: code === 'UNKNOWN' ? 'MISSING_CREDENTIALS' : code,
+      details,
+      error: `تم الوصول إلى الخادم (/api) بنجاح، لكن بيانات اعتماد Firebase Admin غير مضبوطة على الاستضافة (Vercel). أضف FIREBASE_SERVICE_ACCOUNT_KEY (أو FIREBASE_CLIENT_EMAIL و FIREBASE_PRIVATE_KEY) في إعدادات متغيرات البيئة على Vercel ثم أعد النشر (Redeploy).`,
+    };
+  }
+
   const isProjectOrApiIssue =
     lower.includes('api has not been used') ||
     lower.includes('is disabled') ||
@@ -2025,7 +2033,15 @@ app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     }) as Response['json'];
   }
 
-  if (req.path !== '/health' && req.path !== '/health/live' && req.path !== '/health/ready' && req.path !== '/') {
+  if (
+    req.path !== '/health' &&
+    req.path !== '/health/live' &&
+    req.path !== '/health/ready' &&
+    req.path !== '/auth/status' &&
+    req.path !== '/auth/session' &&
+    req.path !== '/auth/logout' &&
+    req.path !== '/'
+  ) {
     try {
       await ensureGovernoratesLoaded();
     } catch {
@@ -2095,10 +2111,71 @@ app.get(['/api/health', '/api/health/ready'], async (_req: Request, res: Respons
 
 let cachedHasAdminUser: boolean | null = null;
 let hasAdminCheckedAt = 0;
+let initialAdminSeeded = false;
+let initialAdminSeedPromise: Promise<void> | null = null;
+
+async function ensureInitialAdminSeeded(): Promise<void> {
+  if (initialAdminSeeded || !ENV_ADMIN_PASSCODE) return;
+  if (initialAdminSeedPromise) return initialAdminSeedPromise;
+
+  initialAdminSeedPromise = (async () => {
+    try {
+      const existingUsers = await firestore.collection(COL_USERS).limit(1).get();
+      if (!existingUsers.empty) {
+        initialAdminSeeded = true;
+        return;
+      }
+
+      const settingsRef = firestore.collection(COL_SETTINGS).doc('main');
+      const settingsSnap = await settingsRef.get();
+      await ensureSessionSecret();
+      const { salt, hash } = hashPassword(ENV_ADMIN_PASSCODE);
+      const passwordEncrypted = encryptUserPassword(ENV_ADMIN_PASSCODE);
+      const now = new Date().toISOString();
+      const adminUser: StoredUser = {
+        id: 'usr_initial_admin',
+        username: ENV_ADMIN_USERNAME,
+        displayName: 'المدير العام للتطبيق (Admin)',
+        role: 'admin',
+        assignedZone: 'كل المحافظات',
+        isActive: true,
+        passwordSalt: salt,
+        passwordHash: hash,
+        passwordEncrypted,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const batch = firestore.batch();
+      batch.create(firestore.collection(COL_USERS).doc(adminUser.id), adminUser);
+      if (!settingsSnap.exists) {
+        batch.set(settingsRef, defaultSettings());
+      }
+      await batch.commit();
+      usersCache.upsert(adminUser);
+      cachedHasAdminUser = true;
+      hasAdminCheckedAt = Date.now();
+      initialAdminSeeded = true;
+    } catch (err) {
+      const code = (err as { code?: number | string } | null)?.code;
+      if (code === 6) {
+        // ALREADY_EXISTS from concurrent cold start
+        initialAdminSeeded = true;
+        return;
+      }
+      throw err;
+    } finally {
+      initialAdminSeedPromise = null;
+    }
+  })();
+
+  return initialAdminSeedPromise;
+}
 
 // ─── Auth Routes ──────────────────────────────────────────────────────
 app.get('/api/auth/status', async (_req: Request, res: Response) => {
   try {
+    await ensureInitialAdminSeeded();
     let hasAdminUser = false;
     if (ENV_ADMIN_PASSCODE.length > 0) {
       hasAdminUser = true;
@@ -2216,6 +2293,7 @@ app.post('/api/auth/setup-admin', async (req: Request, res: Response) => {
 
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   try {
+    await ensureInitialAdminSeeded();
     await ensureSessionSecret();
     const username = clampStr(req.body?.username, 40).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';

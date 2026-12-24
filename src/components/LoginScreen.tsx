@@ -146,7 +146,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             )}
 
-            {checkingStatus || checkingSession ? (
+            {checkingStatus ? (
               <LoginSkeleton />
             ) : needsAdminSetup ? (
               <form onSubmit={handleSetupAdmin} className="space-y-4">

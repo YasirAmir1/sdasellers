@@ -498,7 +498,10 @@ export const api = {
     }>('/api/health', null),
 
   getAuthStatus: () =>
-    request<{ needsAdminSetup: boolean; hasEnvAdmin: boolean }>('/api/auth/status', null),
+    request<{ needsAdminSetup: boolean; hasEnvAdmin: boolean }>('/api/auth/status', null, {
+      retries: 0,
+      timeoutMs: 10000,
+    }),
 
   setupAdmin: (payload: { username: string; displayName: string; password: string }) =>
     request<{ token: string; user: AppUser }>('/api/auth/setup-admin', null, {
@@ -513,7 +516,10 @@ export const api = {
     }),
 
   getSession: () =>
-    request<{ authenticated: boolean; token?: string; user?: AppUser }>('/api/auth/session', null),
+    request<{ authenticated: boolean; token?: string; user?: AppUser }>('/api/auth/session', null, {
+      retries: 0,
+      timeoutMs: 10000,
+    }),
 
   logout: () =>
     request<{ ok: boolean }>('/api/auth/logout', null, {
